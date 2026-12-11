@@ -423,3 +423,56 @@ Launched a new workflow guide for multi-channel campaign tracking today.
   assert.equal(douyinPosts[0].favorites, 7);
   assert.equal(douyinPosts[0].completion_rate, '18.41%');
 });
+
+test('extractMetricsFromText and extractPostsFromBlocks handle live WeChat Channels overview & Wujie post cards', () => {
+  const wxHome = `
+视频号 · 助手
+示例视频号
+申请认证
+视频2
+关注者38
+昨日数据
+净增关注
+2
+新增播放
+120
+新增
+5
+新增评论
+1
+  `;
+  const hm = parser.extractMetricsFromText(wxHome, 'weixin_channels');
+  assert.equal(hm.followers, 38);
+  assert.equal(hm.views, 120);
+  assert.equal(hm.comments, 1);
+  assert.equal(parser.detectPeriodLabel(wxHome), '1d');
+
+  const wxPosts = parser.extractPostsFromBlocks(
+    [
+      {
+        platform: 'weixin_channels',
+        title: '产品使用技巧合集：3分钟上手核心功能',
+        text: `产品使用技巧合集：3分钟上手核心功能
+2026年03月19日 16:50
+592
+4
+1
+9
+3
+分享
+评论管理
+可见权限
+删除`,
+      },
+    ],
+    'weixin_channels'
+  );
+  assert.equal(wxPosts.length, 1);
+  assert.equal(wxPosts[0].post_title, '产品使用技巧合集：3分钟上手核心功能');
+  assert.equal(wxPosts[0].published_at, '2026-03-19 16:50');
+  assert.equal(wxPosts[0].views, 592);
+  assert.equal(wxPosts[0].likes, 4);
+  assert.equal(wxPosts[0].comments, 1);
+  assert.equal(wxPosts[0].shares, 9);
+  assert.equal(wxPosts[0].favorites, 3);
+});

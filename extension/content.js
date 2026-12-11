@@ -4,6 +4,29 @@
   const P = globalThis.SocialSyncParser;
   if (!P) return;
 
+  function collectAccessibleRoots(platform) {
+    const roots = [document];
+    if (platform === 'weixin_channels') {
+      // WeChat Channels renders sub-pages (post list, statistics) inside Wujie open Shadow DOM.
+      for (const host of document.querySelectorAll('wujie-app')) {
+        if (host.shadowRoot) roots.push(host.shadowRoot);
+      }
+    }
+    return roots;
+  }
+
+  function queryAllInRoots(roots, selector) {
+    const out = [];
+    for (const root of roots) {
+      try {
+        out.push(...root.querySelectorAll(selector));
+      } catch {
+        // ignore invalid selector in root
+      }
+    }
+    return out;
+  }
+
   function isDouyinHome() {
     const path = location.pathname.toLowerCase().replace(/\/+$/, '');
     return path === '' || path === '/creator-micro/home' || path === '/home';
@@ -36,8 +59,10 @@
     }
 
     if (platform === 'weixin_channels') {
-      const candidates = document.querySelectorAll(
-        '.finder-nickname, [class*="nickname"], [class*="finder-name"], [class*="account-name"], header [class*="name"]'
+      const roots = collectAccessibleRoots(platform);
+      const candidates = queryAllInRoots(
+        roots,
+        '.finder-nickname, .user-nickname, [class*="nickname"], [class*="finder-name"], [class*="account-name"], header [class*="name"]'
       );
       for (const el of candidates) {
         const text = (el.textContent || '').trim().replace(/\s+/g, ' ');
@@ -116,6 +141,39 @@
       }
     }
 
+    if (platform === 'weixin_channels') {
+      const roots = collectAccessibleRoots(platform);
+      const parts = [];
+      for (const root of roots) {
+        const txt = ((root === document ? document.body : root.body || root)?.innerText || '').trim();
+        if (txt) parts.push(txt);
+      }
+      const combinedText = parts.join('\n').slice(0, 16000);
+      const metrics = P.extractMetricsFromText(combinedText, 'weixin_channels');
+
+      // Home page's "新增 ❤️" card uses an SVG icon (#icon-heart) with no text label for likes.
+      if (metrics.likes === undefined) {
+        const dataItems = queryAllInRoots(roots, '.data-item');
+        for (const item of dataItems) {
+          const hasHeart = [...item.querySelectorAll('use')].some(
+            (u) => (u.getAttribute('xlink:href') || u.getAttribute('href') || '') === '#icon-heart'
+          );
+          if (hasHeart) {
+            const valEl = item.querySelector('.data, .count, [class*="num"]');
+            const num = P.parseCompactNum(valEl?.innerText || '');
+            if (num !== null) {
+              metrics.likes = num;
+              break;
+            }
+          }
+        }
+      }
+
+      // Prefer "昨日数据" over filter chips ("近7天 / 近30天") lower on statistics pages.
+      const period = /昨日数据/.test(combinedText) ? '1d' : P.detectPeriodLabel(combinedText);
+      return { metrics, period };
+    }
+
     const rawText = (document.body?.innerText || '').slice(0, 16000);
     return {
       metrics: P.extractMetricsFromText(rawText, platform),
@@ -156,6 +214,7 @@
         '[role="row"]',
       ],
       weixin_channels: [
+        '.post-feed-item',
         '.post-item',
         '[class*="post-item"]',
         '[class*="feed-item"]',
@@ -171,12 +230,13 @@
       ],
     };
 
+    const roots = collectAccessibleRoots(platform);
     const selectors = selectorsByPlatform[platform] || ['table tbody tr', '[role="row"]'];
     const blocks = [];
     const seenEls = new Set();
 
     for (const sel of selectors) {
-      const els = document.querySelectorAll(sel);
+      const els = queryAllInRoots(roots, sel);
       for (const el of els) {
         if (seenEls.has(el)) continue;
         const text = (el.innerText || '').trim();
@@ -193,9 +253,11 @@
         const titleEl =
           platform === 'xiaohongshu'
             ? el.querySelector('.note-card__title, [class*="title"]')
-            : platform === 'x'
-              ? null
-              : el.querySelector('[class*="title"], [class*="desc"], [class*="caption"], [class*="name"], h3, h4');
+            : platform === 'weixin_channels'
+              ? el.querySelector('.post-title, [class*="title"]')
+              : platform === 'x'
+                ? null
+                : el.querySelector('[class*="title"], [class*="desc"], [class*="caption"], [class*="name"], h3, h4');
         const url = linkEl?.href || (platform === 'xiaohongshu' ? extractXhsNoteUrl(el) : '');
         blocks.push({
           text,

@@ -126,17 +126,19 @@
   function isShortStatLabel(line) {
     const s = String(line || '').trim();
     if (!s || s.length > 20 || parseCompactNum(s) !== null) return false;
-    return /^(?:关注数?|粉丝数?|粉丝指数|总粉丝|当前粉丝|净增粉丝|总关注数?|获?赞与收藏|获?赞|点赞数?|作品点赞|播放量?|视频播放|作品播放|观看(?:次数|数)?|浏览量?|阅读量?|曝光[量数]?|展现量?|评论数?|作品评论|收藏数?|作品收藏|分享数?|作品分享|转发数?|主页访[问客]量?|主页点击|主页浏览|净涨粉|新增关注|取消关注|封面点击率|视频完播率|Followers?|Views?|Impressions?|Likes?|Comments?|Replies|Bookmarks?|Favorites?|Reposts?|Shares?|Profile\s*visits?)$/i.test(
+    return /^(?:关注数?|粉丝数?|粉丝指数|总粉丝|当前粉丝|净增粉丝|净增关注|总关注数?|获?赞与收藏|获?赞|点赞数?|作品点赞|新增点赞|播放量?|视频播放|作品播放|新增播放|观看(?:次数|数)?|浏览量?|阅读量?|曝光[量数]?|展现量?|评论数?|作品评论|新增评论|收藏数?|作品收藏|新增收藏|分享数?|作品分享|新增分享|转发数?|新增转发|主页访[问客]量?|主页点击|主页浏览|净涨粉|新增关注|取消关注|新增|封面点击率|视频完播率|Followers?|Views?|Impressions?|Likes?|Comments?|Replies|Bookmarks?|Favorites?|Reposts?|Shares?|Profile\s*visits?)$/i.test(
       s
     );
   }
 
   function isValueAboveLabelRun(lines, idx) {
     // Walk backwards through contiguous alternating (num <-> short stat label) lines.
-    // Value-above-label layout (e.g. "41 / 关注数 / 23 / 粉丝数 / 49 / 获赞与收藏") starts with a number.
+    // Value-above-label layout (e.g. "41 / 关注数 / 23 / 粉丝数 / 49 / 获赞与收藏") starts with a number
+    // and spans at least one preceding (num, statLabel) pair before the current label.
     let cursor = idx;
     let expectNum = true;
     let startedWithNum = false;
+    let steps = 0;
     while (cursor > 0) {
       const prev = lines[cursor - 1];
       if (expectNum) {
@@ -144,6 +146,7 @@
           startedWithNum = true;
           cursor -= 1;
           expectNum = false;
+          steps += 1;
         } else {
           break;
         }
@@ -151,11 +154,12 @@
         startedWithNum = false;
         cursor -= 1;
         expectNum = true;
+        steps += 1;
       } else {
         break;
       }
     }
-    return startedWithNum;
+    return startedWithNum && steps >= 3;
   }
 
   function extractMetricsFromText(rawText, platform = '') {
@@ -169,12 +173,12 @@
       {
         key: 'followers',
         re: /^(?:粉丝数?|粉丝指数|总粉丝|当前粉丝|关注者|总关注数?|Followers?)$/i,
-        inline: /(?:^|[\s|｜/，,])(?:粉丝数?|粉丝指数|总粉丝|当前粉丝|总关注数?|Followers?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
+        inline: /(?:^|[\s|｜/，,])(?:(?:粉丝数?|粉丝指数|总粉丝|当前粉丝|总关注数?|Followers?)[ \t:：]+|关注者[ \t:：]*)([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'views',
-        re: /^(?:视频播放|作品播放|播放量?|浏览量?|阅读量?|观看(?:次数|数)?|总播放量?|内容播放|Views?)$/i,
-        inline: /(?:^|[\s|｜/，,])(?:视频播放|作品播放|总播放量?|播放量?|浏览量?|阅读量?|观看(?:次数|数)?|Views?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
+        re: /^(?:视频播放|作品播放|新增播放|播放量?|浏览量?|阅读量?|观看(?:次数|数)?|总播放量?|内容播放|Views?)$/i,
+        inline: /(?:^|[\s|｜/，,])(?:视频播放|作品播放|新增播放|总播放量?|播放量?|浏览量?|阅读量?|观看(?:次数|数)?|Views?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'impressions',
@@ -226,9 +230,10 @@
           } else if (nextNum !== null) {
             picked = nextNum;
           } else if (prevNum !== null) {
-            // Only use prevNum if it isn't obviously owned by a preceding label (label-above-value).
+            // Only use prevNum if it isn't owned by a preceding label or part of an icon-only number run (e.g. "9\n4\n分享" action button).
             const prevOwnedByPrevLabel = i >= 2 && isShortStatLabel(lines[i - 2]) && !isValueAboveLabelRun(lines, i);
-            if (!prevOwnedByPrevLabel) picked = prevNum;
+            const prevIsPartOfNumberRun = i >= 2 && parseCompactNum(lines[i - 2]) !== null;
+            if (!prevOwnedByPrevLabel && !prevIsPartOfNumberRun) picked = prevNum;
           }
           if (picked !== null && picked >= 0) {
             metrics[rule.key] = picked;
@@ -290,7 +295,7 @@
     return (
       !line ||
       line.length <= 1 ||
-      /^(?:·|•|编辑|编辑作品|删除|删除作品|设置权限|置顶|作品置顶|查看数据|数据分析|详情|操作|更多|已发布|审核中|公开|公开可见|私密|仅自己可见|仅互关朋友可见|定时发布|转发|分享|点赞|评论|收藏|播放|观看|阅读|曝光|展现|完播率|2秒跳出率|吸粉量|弹幕|推广|加热|去推广|[-–—]+|\d{1,2}:\d{2})$/i.test(
+      /^(?:·|•|编辑|编辑作品|删除|删除作品|设置权限|可见权限|置顶|作品置顶|评论管理|弹幕管理|查看数据|数据分析|详情|操作|更多|已发布|审核中|公开|公开可见|私密|仅自己可见|仅互关朋友可见|定时发布|转发|分享|点赞|评论|收藏|播放|观看|阅读|曝光|展现|完播率|2秒跳出率|吸粉量|弹幕|推广|加热|去推广|发表视频|最近视频|最近图文|全部视频|[-–—]+|\d{1,2}:\d{2})$/i.test(
         line
       ) ||
       /^发布[于时]/.test(line) ||
@@ -353,6 +358,14 @@
         metrics.likes = tail[2];
         metrics.favorites = tail[3];
         metrics.shares = tail[4];
+      } else if (platform === 'weixin_channels' && nums.length >= 4) {
+        // WeChat Channels post-feed-item icons: Views, Heart/Likes, Comments, Shares, Thumb/Favorites
+        const tail = nums.length >= 5 ? nums.slice(-5) : nums.slice(-4);
+        metrics.views = tail[0];
+        metrics.likes = tail[1];
+        metrics.comments = tail[2];
+        metrics.shares = tail[3];
+        if (tail[4] !== undefined) metrics.favorites = tail[4];
       } else if (nums.length >= 2) {
         metrics.views = nums[0];
         metrics.likes = nums[1];
