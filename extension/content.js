@@ -49,6 +49,10 @@
       const el = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]');
       const text = (el?.textContent || '').trim().replace(/\s+/g, ' ');
       if (text && text.length <= 60) return text;
+      const imgAlt = (el?.querySelector('img[alt]')?.getAttribute('alt') || '').trim();
+      if (imgAlt && imgAlt.length <= 60) return imgAlt;
+      const ariaChild = (el?.querySelector('[aria-label]')?.getAttribute('aria-label') || '').trim();
+      if (ariaChild && ariaChild.length <= 60) return ariaChild;
     }
 
     return '';
@@ -62,10 +66,51 @@
       if (tab?.innerText?.trim() === '账号总览') {
         const panel = document.getElementById(tab.getAttribute('aria-controls'));
         const homeMetrics = P.extractDouyinHomeTextMetrics(panel?.innerText || '');
+        if (homeMetrics.followers === undefined) {
+          const fansBox = document.getElementById('guide_home_fans');
+          const headerFollowers = P.extractDouyinHomeTextMetrics(fansBox?.innerText || '').followers;
+          if (Number.isFinite(headerFollowers)) {
+            homeMetrics.followers = headerFollowers;
+          }
+        }
         if (Object.keys(homeMetrics).length > 0) {
           return {
             metrics: homeMetrics,
             period: P.detectPeriodLabel(periodText || '近7天'),
+          };
+        }
+      }
+    }
+
+    if (platform === 'xiaohongshu') {
+      const statCard = [...document.querySelectorAll('.home-card-wrapper, section, div')].find(
+        (el) =>
+          (el.innerText || '').includes('笔记数据总览') &&
+          (el.innerText || '').includes('点赞数') &&
+          (el.innerText || '').length < 900
+      );
+      if (statCard) {
+        const activePeriodEl = statCard.querySelector('.d-segment-item.active, [aria-selected="true"]');
+        const periodText = activePeriodEl?.innerText || '';
+        const cardMetrics = P.extractMetricsFromText(statCard.innerText || '', 'xiaohongshu');
+        // Also extract total followers from the creator profile header block (avoiding recommendation feeds below)
+        const profileBlock = [...document.querySelectorAll('div, section')].find(
+          (el) =>
+            (el.innerText || '').includes('关注数') &&
+            (el.innerText || '').includes('粉丝数') &&
+            (el.innerText || '').includes('获赞与收藏') &&
+            (el.innerText || '').length < 300
+        );
+        if (profileBlock && cardMetrics.followers === undefined) {
+          const headerMetrics = P.extractMetricsFromText(profileBlock.innerText || '', 'xiaohongshu');
+          if (Number.isFinite(headerMetrics.followers)) {
+            cardMetrics.followers = headerMetrics.followers;
+          }
+        }
+        if (Object.keys(cardMetrics).length > 0) {
+          return {
+            metrics: cardMetrics,
+            period: P.detectPeriodLabel(periodText || '近7日'),
           };
         }
       }
@@ -76,6 +121,20 @@
       metrics: P.extractMetricsFromText(rawText, platform),
       period: P.detectPeriodLabel(rawText),
     };
+  }
+
+  function extractXhsNoteUrl(el) {
+    const raw = el.getAttribute('data-impression') || '';
+    if (!raw) return '';
+    try {
+      const parsed = JSON.parse(raw);
+      const noteId = parsed?.noteTarget?.value?.noteId;
+      if (noteId) return `https://www.xiaohongshu.com/explore/${noteId}`;
+    } catch {
+      const m = raw.match(/"noteId"\s*:\s*"([a-zA-Z0-9]+)"/);
+      if (m?.[1]) return `https://www.xiaohongshu.com/explore/${m[1]}`;
+    }
+    return '';
   }
 
   function extractPostsFromCurrentDom(platform) {
@@ -89,9 +148,9 @@
         '[role="row"]',
       ],
       xiaohongshu: [
+        '.note-card',
         '.note',
         '[class*="note-item"]',
-        '[class*="note-card"]',
         '[class*="content-item"]',
         'table tbody tr',
         '[role="row"]',
@@ -105,6 +164,7 @@
         '[role="row"]',
       ],
       x: [
+        'ul > li',
         'article',
         'table tbody tr',
         '[role="row"]',
@@ -121,22 +181,33 @@
         if (seenEls.has(el)) continue;
         const text = (el.innerText || '').trim();
         if (text.length < 10 || text.length > 1200) continue;
+        if (platform === 'x' && sel === 'ul > li') {
+          // Guard against nav/tab list items: only keep analytics post rows
+          const hasAnalyticsLink = Boolean(el.querySelector('a[href*="/account_analytics/content/"]'));
+          const hasDate = /20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}/.test(text);
+          if (!hasAnalyticsLink && !hasDate) continue;
+        }
         seenEls.add(el);
 
         const linkEl = el.querySelector('a[href]');
-        const titleEl = el.querySelector(
-          '[class*="title"], [class*="desc"], [class*="caption"], [class*="name"], h3, h4'
-        );
+        const titleEl =
+          platform === 'xiaohongshu'
+            ? el.querySelector('.note-card__title, [class*="title"]')
+            : platform === 'x'
+              ? null
+              : el.querySelector('[class*="title"], [class*="desc"], [class*="caption"], [class*="name"], h3, h4');
+        const url = linkEl?.href || (platform === 'xiaohongshu' ? extractXhsNoteUrl(el) : '');
         blocks.push({
           text,
-          url: linkEl?.href || '',
+          url,
           title: (titleEl?.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 120),
+          platform,
         });
       }
       if (blocks.length >= 50) break;
     }
 
-    return P.extractPostsFromBlocks(blocks).slice(0, 50);
+    return P.extractPostsFromBlocks(blocks, platform).slice(0, 50);
   }
 
   function showToast(message, isError = false) {

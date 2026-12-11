@@ -98,6 +98,7 @@
       meta.className = 'post-meta';
       const parts = [];
       if (p.published_at) parts.push(p.published_at);
+      if (p.impressions !== null) parts.push(`曝 ${p.impressions}`);
       if (p.views !== null) parts.push(`播 ${p.views}`);
       if (p.likes !== null) parts.push(`赞 ${p.likes}`);
       if (p.comments !== null) parts.push(`评 ${p.comments}`);
@@ -139,10 +140,12 @@
     return stored;
   }
 
-  async function rememberBrandMapping(brand, accountName, operator) {
-    const stored = await chrome.storage.local.get(['recentBrands', 'accountBrandMap']);
+  async function rememberBrandMapping(brand, accountName, operator, platform = '') {
+    const stored = await chrome.storage.local.get(['recentBrands', 'accountBrandMap', 'platformAccountMap']);
     const recentBrands = Array.isArray(stored.recentBrands) ? stored.recentBrands : [];
     const map = stored.accountBrandMap && typeof stored.accountBrandMap === 'object' ? stored.accountBrandMap : {};
+    const platformMap =
+      stored.platformAccountMap && typeof stored.platformAccountMap === 'object' ? stored.platformAccountMap : {};
 
     if (brand && !recentBrands.includes(brand)) {
       recentBrands.unshift(brand);
@@ -150,11 +153,28 @@
     if (accountName && brand) {
       map[accountName] = brand;
     }
+    if (platform && accountName) {
+      platformMap[platform] = accountName;
+    }
     await chrome.storage.local.set({
       recentBrands: recentBrands.slice(0, 30),
       accountBrandMap: map,
+      platformAccountMap: platformMap,
       operator: operator || '',
     });
+  }
+
+  async function ensureWebhookOriginPermission(webhookUrl) {
+    if (!webhookUrl || !chrome?.permissions?.contains) return true;
+    try {
+      const u = new URL(webhookUrl);
+      const originPattern = `${u.protocol}//${u.hostname}/*`;
+      const hasPerm = await chrome.permissions.contains({ origins: [originPattern] });
+      if (hasPerm) return true;
+      return await chrome.permissions.request({ origins: [originPattern] });
+    } catch {
+      return true;
+    }
   }
 
   async function inspectActiveTab() {
@@ -185,11 +205,19 @@
 
       $('platform-badge').textContent = res.platformLabel;
       $('period-select').value = res.period || '7d';
-      if (res.accountName) {
-        $('account-input').value = res.accountName;
-        const { accountBrandMap = {} } = await chrome.storage.local.get(['accountBrandMap']);
-        if (accountBrandMap[res.accountName] && !$('brand-input').value.trim()) {
-          $('brand-input').value = accountBrandMap[res.accountName];
+      const { accountBrandMap = {}, platformAccountMap = {} } = await chrome.storage.local.get([
+        'accountBrandMap',
+        'platformAccountMap',
+      ]);
+      const resolvedAccount = res.accountName || platformAccountMap[res.platform] || '';
+      if (res.accountName && res.platform) {
+        platformAccountMap[res.platform] = res.accountName;
+        await chrome.storage.local.set({ platformAccountMap });
+      }
+      if (resolvedAccount) {
+        $('account-input').value = resolvedAccount;
+        if (accountBrandMap[resolvedAccount] && !$('brand-input').value.trim()) {
+          $('brand-input').value = accountBrandMap[resolvedAccount];
         }
       }
       renderMetrics(state.metrics);
@@ -234,7 +262,7 @@
       return;
     }
 
-    await rememberBrandMapping(brand, accountName, operator);
+    await rememberBrandMapping(brand, accountName, operator, state.platform);
 
     if (state.mode === 'posts') {
       if (state.posts.length === 0) {
@@ -357,7 +385,7 @@
     }
     if (state.mode === 'posts') {
       const blocks = raw.split(/\n\s*\n+/).map((s) => s.trim()).filter(Boolean);
-      const posts = P.extractPostsFromBlocks(blocks);
+      const posts = P.extractPostsFromBlocks(blocks, state.platform);
       if (posts.length === 0) {
         setStatus('未识别出作品块，请确保每条作品之间留有空行且包含标题与数据。', 'err');
         return;
@@ -382,10 +410,18 @@
   });
 
   $('save-config-btn').addEventListener('click', async () => {
+    const webhookUrl = $('webhook-input').value.trim();
+    const postsWebhookUrl = $('posts-webhook-input').value.trim();
+    const authToken = $('token-input').value.trim();
+    // Request optional host permission inside direct user gesture for custom HTTPS domains.
+    if (webhookUrl) await ensureWebhookOriginPermission(webhookUrl);
+    if (postsWebhookUrl && postsWebhookUrl !== webhookUrl) {
+      await ensureWebhookOriginPermission(postsWebhookUrl);
+    }
     await chrome.storage.local.set({
-      webhookUrl: $('webhook-input').value.trim(),
-      postsWebhookUrl: $('posts-webhook-input').value.trim(),
-      authToken: $('token-input').value.trim(),
+      webhookUrl,
+      postsWebhookUrl,
+      authToken,
     });
     setStatus('Webhook 配置已保存 ✓', 'ok');
   });

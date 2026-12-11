@@ -94,6 +94,7 @@
       .filter(Boolean);
     const keys = new Map([
       ['粉丝数', 'followers'],
+      ['粉丝指数', 'followers'],
       ['总粉丝', 'followers'],
       ['播放量', 'views'],
       ['视频播放', 'views'],
@@ -118,6 +119,45 @@
     return metrics;
   }
 
+  function isMissingValueToken(raw) {
+    return /^(?:[-–—]+|暂无|无数据|--|n\/a)$/i.test(String(raw || '').trim());
+  }
+
+  function isShortStatLabel(line) {
+    const s = String(line || '').trim();
+    if (!s || s.length > 20 || parseCompactNum(s) !== null) return false;
+    return /^(?:关注数?|粉丝数?|粉丝指数|总粉丝|当前粉丝|净增粉丝|总关注数?|获?赞与收藏|获?赞|点赞数?|作品点赞|播放量?|视频播放|作品播放|观看(?:次数|数)?|浏览量?|阅读量?|曝光[量数]?|展现量?|评论数?|作品评论|收藏数?|作品收藏|分享数?|作品分享|转发数?|主页访[问客]量?|主页点击|主页浏览|净涨粉|新增关注|取消关注|封面点击率|视频完播率|Followers?|Views?|Impressions?|Likes?|Comments?|Replies|Bookmarks?|Favorites?|Reposts?|Shares?|Profile\s*visits?)$/i.test(
+      s
+    );
+  }
+
+  function isValueAboveLabelRun(lines, idx) {
+    // Walk backwards through contiguous alternating (num <-> short stat label) lines.
+    // Value-above-label layout (e.g. "41 / 关注数 / 23 / 粉丝数 / 49 / 获赞与收藏") starts with a number.
+    let cursor = idx;
+    let expectNum = true;
+    let startedWithNum = false;
+    while (cursor > 0) {
+      const prev = lines[cursor - 1];
+      if (expectNum) {
+        if (parseCompactNum(prev) !== null) {
+          startedWithNum = true;
+          cursor -= 1;
+          expectNum = false;
+        } else {
+          break;
+        }
+      } else if (isShortStatLabel(prev)) {
+        startedWithNum = false;
+        cursor -= 1;
+        expectNum = true;
+      } else {
+        break;
+      }
+    }
+    return startedWithNum;
+  }
+
   function extractMetricsFromText(rawText, platform = '') {
     const text = String(rawText || '').slice(0, 16000);
     const lines = text
@@ -128,43 +168,43 @@
     const rules = [
       {
         key: 'followers',
-        re: /^(?:粉丝数?|总粉丝|当前粉丝|关注者|净增粉丝|总关注数?|Followers?)$/i,
-        inline: /(?:粉丝数?|总粉丝|当前粉丝|总关注数?|^[ \t]*Followers?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/im,
+        re: /^(?:粉丝数?|粉丝指数|总粉丝|当前粉丝|关注者|总关注数?|Followers?)$/i,
+        inline: /(?:^|[\s|｜/，,])(?:粉丝数?|粉丝指数|总粉丝|当前粉丝|总关注数?|Followers?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'views',
-        re: /^(?:视频播放|作品播放|播放量?|浏览量?|阅读量?|观看次数?|总播放量?|内容播放|Views?)$/i,
-        inline: /(?:视频播放|作品播放|总播放量?|播放量?|浏览量?|阅读量?|观看次数?|Views?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/i,
+        re: /^(?:视频播放|作品播放|播放量?|浏览量?|阅读量?|观看(?:次数|数)?|总播放量?|内容播放|Views?)$/i,
+        inline: /(?:^|[\s|｜/，,])(?:视频播放|作品播放|总播放量?|播放量?|浏览量?|阅读量?|观看(?:次数|数)?|Views?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'impressions',
-        re: /^(?:曝光量?|展现量?|内容曝光|推荐曝光|Impressions?)$/i,
-        inline: /(?:曝光量?|展现量?|内容曝光|Impressions?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/i,
+        re: /^(?:曝光[量数]?|展现量?|内容曝光|推荐曝光|Impressions?)$/i,
+        inline: /(?:^|[\s|｜/，,])(?:曝光[量数]?|展现量?|内容曝光|Impressions?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'likes',
         re: /^(?:点赞数?|获?赞|作品点赞|赞与收藏|推荐\/?点赞|喜欢|Likes?)$/i,
-        inline: /(?:作品点赞|点赞数?|获?赞|Likes?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/i,
+        inline: /(?:^|[\s|｜/，,])(?:作品点赞|点赞数?|获?赞|Likes?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'comments',
         re: /^(?:评论数?|新增评论|作品评论|评论|Replies|Comments?)$/i,
-        inline: /(?:作品评论|评论数?|评论|Replies|Comments?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/i,
+        inline: /(?:^|[\s|｜/，,])(?:作品评论|评论数?|评论|Replies|Comments?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'favorites',
         re: /^(?:收藏数?|新增收藏|作品收藏|收藏|Bookmarks?|Favorites?)$/i,
-        inline: /(?:作品收藏|收藏数?|收藏|Bookmarks?|Favorites?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/i,
+        inline: /(?:^|[\s|｜/，,])(?:作品收藏|收藏数?|收藏|Bookmarks?|Favorites?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'shares',
         re: /^(?:分享数?|转发数?|作品分享|分享|转发|Reposts?|Shares?)$/i,
-        inline: /(?:作品分享|分享数?|转发数?|分享|转发|Reposts?|Shares?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/i,
+        inline: /(?:^|[\s|｜/，,])(?:作品分享|分享数?|转发数?|分享|转发|Reposts?|Shares?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
       {
         key: 'profile_clicks',
-        re: /^(?:主页访问量?|主页访问|主页点击|主页浏览|Profile\s*visits?)$/i,
-        inline: /(?:主页访问量?|主页访问|主页点击|Profile\s*visits?)[\s:：]*([\d.,]+(?:\s*[亿万wkKmM])?)/i,
+        re: /^(?:主页访问量?|主页访问|主页访客|主页点击|主页浏览|Profile\s*visits?)$/i,
+        inline: /(?:^|[\s|｜/，,])(?:主页访问量?|主页访问|主页访客|主页点击|Profile\s*visits?)[ \t:：]+([\d.,]+(?:[ \t]*[亿万wkKmM])?)(?![-/.年]\d)/im,
       },
     ];
 
@@ -175,9 +215,21 @@
       for (const rule of rules) {
         if (metrics[rule.key] !== undefined) continue;
         if (rule.re.test(line)) {
-          const nextNum = parseCompactNum(lines[i + 1]);
+          const nextLine = lines[i + 1];
+          // If the next line explicitly indicates missing data (e.g. "-" or "--"), do not steal prevNum.
+          if (isMissingValueToken(nextLine)) continue;
+          const nextNum = parseCompactNum(nextLine);
           const prevNum = parseCompactNum(lines[i - 1]);
-          const picked = nextNum !== null ? nextNum : prevNum;
+          let picked = null;
+          if (nextNum !== null && prevNum !== null) {
+            picked = isValueAboveLabelRun(lines, i) ? prevNum : nextNum;
+          } else if (nextNum !== null) {
+            picked = nextNum;
+          } else if (prevNum !== null) {
+            // Only use prevNum if it isn't obviously owned by a preceding label (label-above-value).
+            const prevOwnedByPrevLabel = i >= 2 && isShortStatLabel(lines[i - 2]) && !isValueAboveLabelRun(lines, i);
+            if (!prevOwnedByPrevLabel) picked = prevNum;
+          }
           if (picked !== null && picked >= 0) {
             metrics[rule.key] = picked;
           }
@@ -186,8 +238,10 @@
     }
 
     if (platform === 'x' && metrics.followers === undefined) {
+      // Matches both "Verified followers 120 120 / 3.4K" and X's animated digit-split DOM
+      // "Verified followers\n24\n2\n4\n/ \n33\n3\n3".
       const ratio = text.match(
-        /^[ \t]*Verified followers\s+([\d.,]+(?:[ \t]*[km])?)(?:\s+\1)?\s*\/\s*([\d.,]+(?:[ \t]*[km])?)(?=\s|$)/im
+        /^[ \t]*Verified followers\s+([\d.,]+(?:[ \t]*[km])?)(?:\s+(?:\1|[\d.,km](?:\s+[\d.,km]){1,10}))?\s*\/\s*([\d.,]+(?:[ \t]*[km])?)(?=\s|$)/im
       );
       const verified = parseCompactNum(ratio?.[1]);
       const total = parseCompactNum(ratio?.[2]);
@@ -198,6 +252,9 @@
 
     for (const rule of rules) {
       if (metrics[rule.key] !== undefined) continue;
+      // Avoid matching inline when the label line explicitly had a missing-value placeholder.
+      const hasMissingLabel = lines.some((l, idx) => rule.re.test(l) && isMissingValueToken(lines[idx + 1]));
+      if (hasMissingLabel) continue;
       const m = text.match(rule.inline);
       if (m && m[1]) {
         const val = parseCompactNum(m[1].replace(/\s+/g, ''));
@@ -212,14 +269,14 @@
 
   function extractDateFromText(text) {
     const s = String(text || '');
-    const iso = s.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日)?(?:\s+(\d{1,2}:\d{2}))?/);
+    const iso = s.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日)?(?:[ \t]+(\d{1,2}:\d{2}))?/);
     if (iso) {
       const y = iso[1];
       const m = iso[2].padStart(2, '0');
       const d = iso[3].padStart(2, '0');
       return iso[4] ? `${y}-${m}-${d} ${iso[4]}` : `${y}-${m}-${d}`;
     }
-    const md = s.match(/(?:发布于|发表于|发布时间[:：]?\s*)(\d{1,2})[-/.月](\d{1,2})(?:日)?(?:\s+(\d{1,2}:\d{2}))?/);
+    const md = s.match(/(?:发布于|发表于|发布时间[:：]?\s*)(\d{1,2})[-/.月](\d{1,2})(?:日)?(?:[ \t]+(\d{1,2}:\d{2}))?/);
     if (md) {
       const year = todayCst().slice(0, 4);
       const m = md[1].padStart(2, '0');
@@ -233,7 +290,7 @@
     return (
       !line ||
       line.length <= 1 ||
-      /^(?:编辑|删除|置顶|查看数据|数据分析|详情|操作|更多|已发布|审核中|公开可见|仅自己可见|定时发布|转发|分享|点赞|评论|收藏|播放|观看|阅读|曝光|展现|完播率|推广|加热|去推广|\d{1,2}:\d{2})$/i.test(
+      /^(?:·|•|编辑|编辑作品|删除|删除作品|设置权限|置顶|作品置顶|查看数据|数据分析|详情|操作|更多|已发布|审核中|公开|公开可见|私密|仅自己可见|仅互关朋友可见|定时发布|转发|分享|点赞|评论|收藏|播放|观看|阅读|曝光|展现|完播率|2秒跳出率|吸粉量|弹幕|推广|加热|去推广|[-–—]+|\d{1,2}:\d{2})$/i.test(
         line
       ) ||
       /^发布[于时]/.test(line) ||
@@ -243,7 +300,7 @@
     );
   }
 
-  function parsePostCardText(cardText, fallbackUrl = '', fallbackTitle = '') {
+  function parsePostCardText(cardText, fallbackUrl = '', fallbackTitle = '', platform = '') {
     const raw = String(cardText || '').trim();
     if (!raw) return null;
 
@@ -253,17 +310,22 @@
       .filter(Boolean);
 
     const publishedAt = extractDateFromText(raw);
-    const metrics = extractMetricsFromText(raw);
+    const metrics = extractMetricsFromText(raw, platform);
 
     // Completion rate / CTR optional extraction
     const completionMatch = raw.match(/(?:完播率|完整播放率)[\s:：]*(\d+(?:\.\d+)?%)/i);
     const completionRate = completionMatch ? completionMatch[1] : '';
 
-    // Pick title: prefer explicit fallbackTitle, else first non-noise line with >= 4 chars
+    // Pick title: prefer explicit fallbackTitle, else first non-noise line
     let title = String(fallbackTitle || '').trim();
     if (!title) {
-      for (const line of lines) {
-        if (!isNoiseLine(line) && line.length >= 4) {
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        // On X analytics content rows ("Author\n·\n2026年11月28日\n..."), skip the author header line.
+        if (platform === 'x' && (lines[i + 1] === '·' || /^20\d{2}[-/.年]/.test(lines[i + 2] || ''))) {
+          continue;
+        }
+        if (!isNoiseLine(line) && line.length >= 2) {
           title = line.slice(0, 120);
           break;
         }
@@ -273,10 +335,25 @@
     const metricCount = Object.keys(metrics).length;
     if (!title || (metricCount === 0 && !publishedAt)) return null;
 
-    // Fallback positional compact numbers when a row has icons without text labels (e.g. XHS/Douyin icon-only counters)
+    // Fallback positional compact numbers when a row has icons without text labels
     if (metricCount === 0) {
       const nums = lines.map((l) => parseCompactNum(l)).filter((n) => n !== null);
-      if (nums.length >= 2) {
+      if (platform === 'x' && nums.length >= 4) {
+        // X analytics content columns: Impressions, Likes, Replies, Reposts (take trailing 4 numbers)
+        const tail = nums.slice(-4);
+        metrics.impressions = tail[0];
+        metrics.likes = tail[1];
+        metrics.comments = tail[2];
+        metrics.shares = tail[3];
+      } else if (platform === 'xiaohongshu' && nums.length >= 5) {
+        // Xiaohongshu creator note-manager icons: Views, Comments, Likes, Favorites, Shares
+        const tail = nums.slice(-5);
+        metrics.views = tail[0];
+        metrics.comments = tail[1];
+        metrics.likes = tail[2];
+        metrics.favorites = tail[3];
+        metrics.shares = tail[4];
+      } else if (nums.length >= 2) {
         metrics.views = nums[0];
         metrics.likes = nums[1];
         if (nums[2] !== undefined) metrics.comments = nums[2];
@@ -301,16 +378,17 @@
     };
   }
 
-  function extractPostsFromBlocks(blocks) {
+  function extractPostsFromBlocks(blocks, platform = '') {
     const seen = new Set();
     const posts = [];
     for (const block of blocks || []) {
       const text = typeof block === 'string' ? block : block?.text || '';
       const url = typeof block === 'object' ? block?.url || '' : '';
       const title = typeof block === 'object' ? block?.title || '' : '';
-      const parsed = parsePostCardText(text, url, title);
+      const blockPlatform = (typeof block === 'object' && block?.platform) || platform;
+      const parsed = parsePostCardText(text, url, title, blockPlatform);
       if (!parsed) continue;
-      const dedupeKey = `${parsed.post_title}|${parsed.published_at}|${parsed.views ?? ''}|${parsed.likes ?? ''}`;
+      const dedupeKey = `${parsed.post_title}|${parsed.published_at}|${parsed.views ?? ''}|${parsed.impressions ?? ''}|${parsed.likes ?? ''}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
       posts.push(parsed);

@@ -87,27 +87,30 @@ function stripNullish(fields) {
   return clean;
 }
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+function jsonRes(body, status = 200) {
+  return Response.json(body, { status, headers: CORS_HEADERS });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-        },
-      });
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
     if (request.method !== 'POST') {
-      return Response.json({ ok: false, error: 'method_not_allowed' }, { status: 405 });
+      return jsonRes({ ok: false, error: 'method_not_allowed' }, 405);
     }
 
     if (env.RELAY_TOKEN) {
       const auth = request.headers.get('Authorization') || '';
       if (auth !== `Bearer ${env.RELAY_TOKEN}`) {
-        return Response.json({ ok: false, error: 'unauthorized' }, { status: 401 });
+        return jsonRes({ ok: false, error: 'unauthorized' }, 401);
       }
     }
 
@@ -115,7 +118,7 @@ export default {
     try {
       payload = await request.json();
     } catch {
-      return Response.json({ ok: false, error: 'invalid_json' }, { status: 400 });
+      return jsonRes({ ok: false, error: 'invalid_json' }, 400);
     }
 
     const tableId =
@@ -124,7 +127,7 @@ export default {
         : env.FEISHU_OVERVIEW_TABLE;
 
     if (!env.FEISHU_APP_TOKEN || !tableId) {
-      return Response.json({ ok: false, error: 'missing_feishu_table_config' }, { status: 500 });
+      return jsonRes({ ok: false, error: 'missing_feishu_table_config' }, 500);
     }
 
     try {
@@ -140,11 +143,11 @@ export default {
       });
       const data = await res.json();
       if (!res.ok || data.code !== 0) {
-        return Response.json({ ok: false, error: data.msg || `HTTP ${res.status}`, code: data.code }, { status: 502 });
+        return jsonRes({ ok: false, error: data.msg || `HTTP ${res.status}`, code: data.code }, 502);
       }
-      return Response.json({ ok: true, record_id: data.data?.record?.record_id || '' }, { status: 200 });
+      return jsonRes({ ok: true, record_id: data.data?.record?.record_id || '' }, 200);
     } catch (err) {
-      return Response.json({ ok: false, error: err?.message || String(err) }, { status: 500 });
+      return jsonRes({ ok: false, error: err?.message || String(err) }, 500);
     }
   },
 };

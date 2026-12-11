@@ -209,3 +209,217 @@ test('CSV builders generate UTF-8 BOM CSV for overview and post records', () => 
   assert.ok(pCsv.includes('"测试笔记,带逗号"'));
   assert.ok(pCsv.includes(',4500,,210,'));
 });
+
+test('extractMetricsFromText does not steal previous number on missing placeholder (-- or -)', () => {
+  const sample = `
+粉丝数
+1,000
+播放量
+--
+点赞数
+500
+评论数
+-
+  `;
+  const m = parser.extractMetricsFromText(sample, 'douyin');
+  assert.equal(m.followers, 1000);
+  assert.equal(m.views, undefined);
+  assert.equal(m.likes, 500);
+  assert.equal(m.comments, undefined);
+});
+
+test('extractMetricsFromText parses Xiaohongshu value-above-label header and new stat labels', () => {
+  const header = `
+示例创作者A
+41
+关注数
+23
+粉丝数
+49
+获赞与收藏
+  `;
+  const hm = parser.extractMetricsFromText(header, 'xiaohongshu');
+  assert.equal(hm.followers, 23);
+
+  const card = `
+笔记数据总览
+曝光数
+1,200
+环比-
+观看数
+340
+环比-
+点赞数
+18
+环比-
+评论数
+2
+环比-
+收藏数
+9
+环比-
+分享数
+1
+环比-
+主页访客
+27
+环比-
+  `;
+  const cm = parser.extractMetricsFromText(card, 'xiaohongshu');
+  assert.equal(cm.impressions, 1200);
+  assert.equal(cm.views, 340);
+  assert.equal(cm.likes, 18);
+  assert.equal(cm.comments, 2);
+  assert.equal(cm.favorites, 9);
+  assert.equal(cm.shares, 1);
+  assert.equal(cm.profile_clicks, 27);
+});
+
+test('extractDouyinHomeTextMetrics handles 粉丝指数 and duplicated 播放量 label', () => {
+  const headerAndPanel = `
+粉丝指数
+730
+播放量
+播放量
+420
+较前7日-55
+主页访问量
+75
+作品点赞
+12
+作品分享
+3
+作品评论
+5
+  `;
+  const m = parser.extractDouyinHomeTextMetrics(headerAndPanel);
+  assert.deepEqual(m, {
+    followers: 730,
+    views: 420,
+    profile_clicks: 75,
+    likes: 12,
+    shares: 3,
+    comments: 5,
+  });
+});
+
+test('extractMetricsFromText parses X animated digit-split Verified followers counter', () => {
+  const xText = `
+Account overview
+Detailed engagement metrics become available once you reach 50 followers.
+Verified followers
+18
+1
+8
+/ 
+42
+4
+2
+  `;
+  const m = parser.extractMetricsFromText(xText, 'x');
+  assert.equal(m.followers, 42);
+});
+
+test('extractPostsFromBlocks handles live X analytics rows, XHS note-card icon order, and Douyin public vs private cards', () => {
+  const xPosts = parser.extractPostsFromBlocks(
+    [
+      {
+        platform: 'x',
+        url: 'https://x.com/i/account_analytics/content/1000000000000000001',
+        text: `DemoCreator
+·
+2026年11月28日
+0:12
+Launched a new workflow guide for multi-channel campaign tracking today.
+390
+24
+5
+8`,
+      },
+    ],
+    'x'
+  );
+  assert.equal(xPosts.length, 1);
+  assert.equal(xPosts[0].post_title, 'Launched a new workflow guide for multi-channel campaign tracking today.');
+  assert.equal(xPosts[0].published_at, '2026-11-28');
+  assert.equal(xPosts[0].impressions, 390);
+  assert.equal(xPosts[0].likes, 24);
+  assert.equal(xPosts[0].comments, 5);
+  assert.equal(xPosts[0].shares, 8);
+
+  const xhsPosts = parser.extractPostsFromBlocks(
+    [
+      {
+        platform: 'xiaohongshu',
+        title: '春季新品上手体验分享',
+        url: 'https://www.xiaohongshu.com/explore/000000000000000000000001',
+        text: `仅自己可见
+春季新品上手体验分享
+2026-11-27 22:20
+510
+4
+32
+15
+6`,
+      },
+    ],
+    'xiaohongshu'
+  );
+  assert.equal(xhsPosts.length, 1);
+  assert.equal(xhsPosts[0].views, 510);
+  assert.equal(xhsPosts[0].comments, 4);
+  assert.equal(xhsPosts[0].likes, 32);
+  assert.equal(xhsPosts[0].favorites, 15);
+  assert.equal(xhsPosts[0].shares, 6);
+
+  const douyinPosts = parser.extractPostsFromBlocks(
+    [
+      {
+        platform: 'douyin',
+        title: '新品发布会亮点回顾：3个实用功能演示',
+        text: `02:03
+新品发布会亮点回顾：3个实用功能演示
+编辑作品
+设置权限
+作品置顶
+分享
+删除作品
+2026年10月30日 21:03
+播放
+1920
+点赞
+44
+评论
+3
+分享
+12
+收藏
+7
+完播率
+18.41%`,
+      },
+      {
+        platform: 'douyin',
+        title: '私密草稿视频',
+        text: `00:11
+私密草稿视频
+2026年10月09日 18:46
+私密
+播放
+-
+点赞
+-
+评论
+-`,
+      },
+    ],
+    'douyin'
+  );
+  assert.equal(douyinPosts.length, 1);
+  assert.equal(douyinPosts[0].views, 1920);
+  assert.equal(douyinPosts[0].likes, 44);
+  assert.equal(douyinPosts[0].comments, 3);
+  assert.equal(douyinPosts[0].shares, 12);
+  assert.equal(douyinPosts[0].favorites, 7);
+  assert.equal(douyinPosts[0].completion_rate, '18.41%');
+});
