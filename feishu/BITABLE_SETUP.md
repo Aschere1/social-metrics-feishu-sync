@@ -61,8 +61,8 @@
 
 ## 第三步：合入海外平台（Content Studio）数据
 
-- **X / YouTube / LinkedIn / Facebook** 等海外渠道可继续使用 Content Studio 定时导出 CSV，直接导入到同一多维表格（字段按 `brand` + `platform` + `account_name` + `date` 对齐）。
-- 随后在飞书多维表格内新建 **仪表盘（Dashboard）**，按「品牌」做分组汇总，即可在一张总览看板里同时看到国内（抖音/小红书/视频号）与海外全部矩阵账号的表现。
+- **YouTube / LinkedIn / Facebook** 等渠道可继续使用 Content Studio 定时导出 CSV，直接导入到同一多维表格（字段按 `brand` + `platform` + `account_name` + `date` 对齐）；**X（Twitter）** 与国内三大平台（抖音 / 小红书 / 视频号）统一使用本插件直接同步。
+- 随后在飞书多维表格内新建 **仪表盘（Dashboard）**，按「品牌」做分组汇总，即可在一张总览看板里同时看到 **抖音 / 小红书 / 视频号 / X** 与其余海外渠道全部矩阵账号的表现。
 
 ---
 
