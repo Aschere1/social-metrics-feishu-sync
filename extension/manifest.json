@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "Social Metrics Feishu Sync",
+  "version": "1.0.0",
+  "description": "Zero-ban passive/1-click creator studio metrics sync (Douyin, Xiaohongshu, WeChat Channels, X) to Feishu Bitable or custom webhook.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://creator.douyin.com/*",
+    "https://creator.xiaohongshu.com/*",
+    "https://channels.weixin.qq.com/*",
+    "https://x.com/*",
+    "https://analytics.x.com/*",
+    "https://*.feishu.cn/*",
+    "https://*.larksuite.com/*",
+    "https://*.workers.dev/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Social Metrics Feishu Sync"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://creator.douyin.com/*",
+        "https://creator.xiaohongshu.com/*",
+        "https://channels.weixin.qq.com/*",
+        "https://x.com/*",
+        "https://analytics.x.com/*"
+      ],
+      "js": [
+        "parser.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

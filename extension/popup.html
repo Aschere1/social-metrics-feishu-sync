@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Social Metrics Feishu Sync</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-title">Social Metrics Sync</div>
+      <span id="platform-badge" class="badge">检测中...</span>
+    </header>
+
+    <main class="container">
+      <section class="panel">
+        <div class="field-row">
+          <label for="brand-input">品牌 (不限数量，自由自定义)</label>
+          <input id="brand-input" list="brand-list" placeholder="例如：品牌A / 旗舰店" autocomplete="off" />
+          <datalist id="brand-list"></datalist>
+        </div>
+
+        <div class="field-row">
+          <label for="account-input">账号名称 (自动识别，防串号请核对)</label>
+          <input id="account-input" placeholder="未自动识别，请手动填写账号名" autocomplete="off" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field-row">
+            <label for="operator-input">运营负责人</label>
+            <input id="operator-input" placeholder="选填，如 Alice" autocomplete="off" />
+          </div>
+          <div class="field-row">
+            <label for="period-select">总览统计周期</label>
+            <select id="period-select">
+              <option value="7d">近 7 天 (7d)</option>
+              <option value="1d">昨日 (1d)</option>
+              <option value="14d">近 14 天 (14d)</option>
+              <option value="30d">近 30 天 (30d)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <div class="tabs" role="tablist">
+        <button id="tab-overview" type="button" class="tab active" role="tab" aria-selected="true">账号总览</button>
+        <button id="tab-posts" type="button" class="tab" role="tab" aria-selected="false">
+          单条作品明细 <span id="post-count-pill" class="count-pill">0</span>
+        </button>
+      </div>
+
+      <section id="panel-overview" class="panel">
+        <div class="panel-head">
+          <span>识别到的账号指标</span>
+          <button id="rescan-btn" type="button" class="btn-ghost">重新识别</button>
+        </div>
+        <div id="metrics-grid" class="metrics-grid">
+          <div class="empty-hint">打开抖音、小红书、视频号或 X 创作者后台后自动识别</div>
+        </div>
+      </section>
+
+      <section id="panel-posts" class="panel hidden">
+        <div class="panel-head">
+          <span>当前页识别到的作品 / 笔记</span>
+          <button id="rescan-posts-btn" type="button" class="btn-ghost">重新扫描</button>
+        </div>
+        <div id="posts-list" class="posts-list">
+          <div class="empty-hint">请打开「作品管理 / 笔记管理 / 动态管理」页面后点击重新扫描</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="actions">
+          <button id="sync-btn" type="button" class="btn-primary">同步到飞书 / Webhook</button>
+          <button id="save-local-btn" type="button" class="btn-secondary">仅存本地</button>
+        </div>
+        <div id="status-bar" class="status-bar" aria-live="polite"></div>
+      </section>
+
+      <details class="panel drawer">
+        <summary>页面改版兜底：粘贴后台文字解析</summary>
+        <div class="drawer-body">
+          <p class="hint">若平台改版导致未自动识别，可在创作者后台全选复制（Ctrl/Cmd+A, C）后贴到下方：</p>
+          <textarea id="fallback-text" rows="4" placeholder="粘贴账号总览文本，或用空行分隔多条作品文本..."></textarea>
+          <button id="parse-text-btn" type="button" class="btn-secondary full-width">按当前模式解析粘贴文本</button>
+        </div>
+      </details>
+
+      <details class="panel drawer">
+        <summary>飞书 Webhook 与 CSV 导出设置</summary>
+        <div class="drawer-body">
+          <div class="field-row">
+            <label for="webhook-input">账号总览表 Webhook URL (飞书多维表格)</label>
+            <input id="webhook-input" type="url" placeholder="https://www.feishu.cn/flow/api/trigger-webhook/..." />
+          </div>
+          <div class="field-row">
+            <label for="posts-webhook-input">单条作品明细表 Webhook URL (选填，留空则复用上方 URL)</label>
+            <input id="posts-webhook-input" type="url" placeholder="https://www.feishu.cn/flow/api/trigger-webhook/..." />
+          </div>
+          <div class="field-row">
+            <label for="token-input">Bearer Token (接自建中转服务时选填)</label>
+            <input id="token-input" type="password" placeholder="留空表示无额外 Token" />
+          </div>
+          <div class="actions">
+            <button id="save-config-btn" type="button" class="btn-secondary">保存配置</button>
+            <button id="export-csv-btn" type="button" class="btn-secondary">导出总览 CSV</button>
+            <button id="export-posts-csv-btn" type="button" class="btn-secondary">导出作品 CSV</button>
+          </div>
+          <p id="history-meta" class="hint"></p>
+        </div>
+      </details>
+    </main>
+
+    <script src="parser.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

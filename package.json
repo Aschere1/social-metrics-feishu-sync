@@ -1,0 +1,10 @@
+{
+  "name": "social-metrics-feishu-sync",
+  "version": "1.0.0",
+  "description": "Zero-ban Chrome extension (MV3) to sync creator studio metrics (Douyin, Xiaohongshu, WeChat Channels, X) to Feishu Bitable or custom webhooks — unlimited custom brands and accounts.",
+  "private": false,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

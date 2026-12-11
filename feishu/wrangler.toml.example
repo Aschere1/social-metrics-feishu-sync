@@ -1,0 +1,13 @@
+name = "social-metrics-feishu-relay"
+main = "worker-relay.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+FEISHU_APP_TOKEN = "replace_with_bitable_app_token"
+FEISHU_OVERVIEW_TABLE = "replace_with_overview_table_id"
+FEISHU_POSTS_TABLE = "replace_with_posts_table_id"
+
+# Configure sensitive secrets with:
+# wrangler secret put RELAY_TOKEN
+# wrangler secret put FEISHU_APP_ID
+# wrangler secret put FEISHU_APP_SECRET
